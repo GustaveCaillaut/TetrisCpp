@@ -661,7 +661,7 @@ int main() {
     
     sf::Texture backgroundTexture;
     sf::Texture carreTexture;
-    if (!backgroundTexture.loadFromFile("background.png")) {
+    if (!backgroundTexture.loadFromFile("textures/background.png")) {
         return -1;
     }
 
