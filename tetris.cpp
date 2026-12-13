@@ -657,31 +657,38 @@ int main() {
         if (saveClock.getElapsedTime().asMilliseconds() > saveDelay) {
             if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)) {
                 saveClock.restart();
+                // Take the current piece off the board
+                Piece* heldPiece = b.currentPiece;
+                const int heldId = heldPiece->id;
+                b.rm();
+                for(auto c:heldPiece->squares){
+                    delete c;
+                }
+                delete heldPiece;
+
                 if(b.savedPiece == nullptr){
-                    b.savedPiece = b.currentPiece;
-                    b.addSaved();
-                    b.rm();
+                    // Nothing held yet: play the next piece
                     b.nextPiece->sprite.move(sf::Vector2f(b.minxWaiting*cellSize, 0));
                     b.currentPiece = b.nextPiece;
                     b.add(b.currentPiece->squares);
-                    b.nextPiece = factory.createShape(rand()%7); 
+                    b.nextPiece = factory.createShape(rand()%7);
                     b.addWaiting();
                 }
                 else{
-                    int newId = b.savedPiece->id;
+                    // Swap with the held piece
+                    const int newId = b.savedPiece->id;
                     for(auto c:b.savedPiece->squares){
                         delete c;
                     }
                     delete b.savedPiece;
-                    b.savedPiece = b.currentPiece;
-                    b.addSaved();
-
-                    b.rm();
-                    
                     b.currentPiece = factory.createShape(newId);
                     b.add(b.currentPiece->squares);
-
                 }
+
+                // Hold a fresh piece of the same type, in its spawn orientation, so the
+                // preview always fits its box (a rotated piece could overflow it)
+                b.savedPiece = factory.createShape(heldId);
+                b.addSaved();
             }
         }
 
@@ -737,7 +744,60 @@ int main() {
             if(onGround){
             
             if (groundCounter == 2){
-                // The piece has landed
+                // The piece has landed: its squares stay in the grid, the piece itself is done
+                score += 5;
+                groundCounter = 0;
+                std::set<int> ySet;
+                for(auto c:b.currentPiece->squares){
+                    ySet.insert(c->y);
+                }
+                delete b.currentPiece;
+                b.currentPiece = nullptr;
+
+                // Clear the full rows (only rows touched by the piece can be full)
+                int rowsCleared = 0;
+                bool rowIsFull;
+                for(auto j:ySet){
+                    rowIsFull = true;
+                    for(int i = 0; i<b.lx; i++){
+                        rowIsFull = rowIsFull && (b(i, j) != nullptr);
+                        if (!rowIsFull){break;}
+                    }
+                    if (rowIsFull){
+                        rowsCleared++;
+                        for(int i = 0; i<b.lx; i++){
+                            delete b(i, j);
+                        }
+                        b.cells.erase(b.cells.begin() + j*b.lx, b.cells.begin() + (j+1)*b.lx);
+                        b.cells.insert(b.cells.begin(), emptyRow.begin(), emptyRow.end());
+                    }
+                }
+
+                if (rowsCleared>0){
+                    score += level*rowsCleared*(100+200*(rowsCleared > 1)+200*(rowsCleared > 2)+300*(rowsCleared == 4));
+                    clearedLines+=rowsCleared;
+                    if (clearedLines > 9){
+                        clearedLines-=10;
+                        level+=1;
+                        // Fall delay: 400 ms at level 1, 15% faster each level, never below 50 ms
+                        lap = std::max(50.0, 400.0 * pow(0.85, level-1));
+                        fallDelay = lap/8;
+
+                    }
+                    // Each square stores its own position: put every square back in sync
+                    // with the cell it now occupies. Shifting them all by rowsCleared would
+                    // be wrong when the cleared rows are not adjacent.
+                    for(int j = 0; j<b.ly; j++){
+                        for(int i = 0; i<b.lx; i++){
+                            Square* c = b(i, j);
+                            if (c!=nullptr) {
+                                *c = sf::Vector2i(i, j);
+                            }
+                        }
+                    }
+                }
+
+                // Spawn the next piece, or end the game if there is no room for it
                 if(!(b.testPiece(b.nextPiece->squares))){
                     // Game over: draw the final board, then the overlay on top of it
                     drawScene();
@@ -757,67 +817,11 @@ int main() {
                     window.close();
                     break;
                 }
-                score += 5;
-                groundCounter = 0;
-                std::set<int> ySet;
-                for(auto c:b.currentPiece->squares){
-                    ySet.insert(c->y);
-                }
-                
                 b.nextPiece->sprite.move(sf::Vector2f(b.minxWaiting*cellSize, 0));
-                
-                
-                delete b.currentPiece;
                 b.currentPiece = b.nextPiece;
                 b.add(b.currentPiece->squares);
-                b.nextPiece = factory.createShape(rand()%7); 
+                b.nextPiece = factory.createShape(rand()%7);
                 b.addWaiting();
-                int rowsCleared = 0;
-                int lowestClearedRow = 0;
-                bool rowIsFull;
-                for(auto j:ySet){
-                    rowIsFull = true;
-                    for(int i = 0; i<b.lx; i++){
-                        rowIsFull = rowIsFull && (b(i, j) != nullptr);
-                        if (!rowIsFull){break;}
-                    }
-                    if (rowIsFull){
-                        rowsCleared++;
-                        for(int i = 0; i<b.lx; i++){
-                            delete b(i, j);
-                        }
-                        b.cells.erase(b.cells.begin() + j*b.lx, b.cells.begin() + (j+1)*b.lx);
-                        b.cells.insert(b.cells.begin(), emptyRow.begin(), emptyRow.end());
-                        if (j>lowestClearedRow){
-                            lowestClearedRow = j;
-                        }
-                    }
-                }
-
-                if (rowsCleared>0){
-                    score += level*rowsCleared*(100+200*(rowsCleared > 1)+200*(rowsCleared > 2)+300*(rowsCleared == 4));
-                    clearedLines+=rowsCleared;
-                    if (clearedLines > 9){
-                        clearedLines-=10;
-                        level+=1;
-                        // Fall delay: 400 ms at level 1, 15% faster each level, never below 50 ms
-                        lap = std::max(50.0, 400.0 * pow(0.85, level-1));
-                        fallDelay = lap/8;
-
-                    }
-                for(int j = 0; j<=lowestClearedRow; j++){
-                    
-                    for(int i = 0; i<b.lx; i++){
-                        Square* c = b(i, j);
-                        if (c!=nullptr) {
-                            *c = *c + sf::Vector2i({0, rowsCleared});
-                        }
-                    }
-                }
-            }
-            
-
-
             }
             else {
                 groundCounter++;
