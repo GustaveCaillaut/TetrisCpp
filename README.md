@@ -36,7 +36,7 @@ Install SFML 3 (from your distribution if it provides it, otherwise [build it fr
 
 ```bash
 make
-./tetris
+./tetris-linux
 ```
 
 Under WSL, if the window does not open, run `export LIBGL_ALWAYS_SOFTWARE=1` first.
@@ -44,3 +44,7 @@ Under WSL, if the window does not open, run `export LIBGL_ALWAYS_SOFTWARE=1` fir
 ## Credits
 
 - Font: [Comic Neue](https://github.com/crozynski/comicneue), under the SIL Open Font License (see `fonts/OFL.txt`).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The font keeps its own license (SIL OFL).
