@@ -604,12 +604,8 @@ int main() {
     view.setCenter({197.f, 404.f});
     window.setView(view);
 
-    window.clear(sf::Color::White);
-
-
     sf::Sprite bgSprite(backgroundTexture);
     bgSprite.setPosition({-353.f, -96.f});
-    window.draw(bgSprite);
 
     bool onGround;
     int groundCounter = 0;
@@ -630,6 +626,21 @@ int main() {
     b.spriteWaiting.reset();
     b.textureWaiting = sf::Texture();
     b.addWaiting();
+
+    // Redraws the whole frame from scratch. It must run every frame: the back buffer
+    // is not preserved between two display() calls (on Windows it alternates between
+    // two buffers), so drawing only what changed makes the screen flicker.
+    auto drawScene = [&]() {
+        window.clear(sf::Color::White);
+        window.draw(bgSprite);
+        scoreText.setString(std::to_string(score));
+        levelText.setString(std::to_string(level));
+        window.draw(scoreText);
+        window.draw(levelText);
+        b.print(window);
+        if (b.spriteWaiting) window.draw(*b.spriteWaiting);
+        if (b.spriteSaved) window.draw(*b.spriteSaved);
+    };
 
     sf::Clock clock;
     sf::Clock moveClock;
@@ -669,10 +680,8 @@ int main() {
                     
                     b.currentPiece = factory.createShape(newId);
                     b.add(b.currentPiece->squares);
-                    
-                }
-                window.draw(bgSprite);
 
+                }
             }
         }
 
@@ -705,9 +714,6 @@ int main() {
 
                 }
                 b.movePiece(moveDirection);
-                
-                window.draw(bgSprite);
-
             }
         
 
@@ -717,7 +723,6 @@ int main() {
                 if (b.movePiece(b.currentPiece->rotate_dl())){
                     b.currentPiece->orientation= (b.currentPiece->orientation + 1)%4;
                 }
-                window.draw(bgSprite);
             }
         
         }
@@ -734,7 +739,8 @@ int main() {
             if (groundCounter == 2){
                 // The piece has landed
                 if(!(b.testPiece(b.nextPiece->squares))){
-                    // Game over
+                    // Game over: draw the final board, then the overlay on top of it
+                    drawScene();
                     sf::RectangleShape endOverlay(sf::Vector2f(400, 440));
                     endOverlay.setPosition(sf::Vector2f(0, 5*cellSize));
                     endOverlay.setFillColor(sf::Color(0x666676CF));
@@ -819,20 +825,11 @@ int main() {
             }
             else if (groundCounter > 0) {
                 groundCounter = 0;
-            
+
             }
-            window.draw(bgSprite);
-            
         }
 
-        scoreText.setString(std::to_string(score));
-        levelText.setString(std::to_string(level));
-        window.draw(scoreText);
-        window.draw(levelText);
-        b.print(window);
-        if (b.spriteWaiting) window.draw(*b.spriteWaiting);
-        if (b.spriteSaved) window.draw(*b.spriteSaved);
-
+        drawScene();
         window.display();
 
     }
