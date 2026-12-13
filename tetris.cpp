@@ -7,8 +7,6 @@
 #include <array>
 #include <algorithm>
 #include <thread>
-#include "sys/ioctl.h"
-#include "termios.h"
 #include "stdio.h"
 #include <time.h>
 #include "stdlib.h"
@@ -19,6 +17,7 @@
 #include <random>
 #include <functional>
 #include <math.h>
+#include <optional>
 #include "shape_factory.cpp"
 
 static int gridWidth = 400;
@@ -82,28 +81,19 @@ class Carre : public sf::Vector2i{
     int id;
     sf::Sprite sprite;
 
-    Carre(int id) : id{id}
+    Carre(int id) : id{id}, sprite(textures[id])
     {
-        sprite.setTexture(textures[id]);
     }
 
     static void initTextures(){
-        sf::Texture carre;
-        carre.loadFromFile("textures/carres/I.png");
-        textures.push_back(std::move(carre));
-        carre.loadFromFile("textures/carres/T.png");
-        textures.push_back(std::move(carre));
-        carre.loadFromFile("textures/carres/L.png");
-        textures.push_back(std::move(carre));
-        carre.loadFromFile("textures/carres/J.png");
-        textures.push_back(std::move(carre));
-        carre.loadFromFile("textures/carres/S.png");
-        textures.push_back(std::move(carre));
-        carre.loadFromFile("textures/carres/Z.png");
-        textures.push_back(std::move(carre));
-        carre.loadFromFile("textures/carres/O.png");
-        textures.push_back(std::move(carre));
-        
+        for (const char* nom : {"I", "T", "L", "J", "S", "Z", "O"}) {
+            sf::Texture carre;
+            const std::string chemin = std::string("textures/carres/") + nom + ".png";
+            if (!carre.loadFromFile(chemin)) {
+                std::cerr << "Impossible de charger " << chemin << std::endl;
+            }
+            textures.push_back(std::move(carre));
+        }
     }
     void operator=(sf::Vector2f pos){
         x = pos.x/casSize;
@@ -188,9 +178,9 @@ class Background : public Grille<Carre*>{
     int minxSaved;
     int minySaved;
     sf::Texture textureWaiting;
-    sf::Sprite spriteWaiting;
+    std::optional<sf::Sprite> spriteWaiting;
     sf::Texture textureSaved;
-    sf::Sprite spriteSaved;
+    std::optional<sf::Sprite> spriteSaved;
 
     Background() : Grille<Carre*>(gridWidth/casSize, gridHeight/casSize, nullptr), currentPiece{nullptr}, nextPiece{nullptr}, savedPiece{nullptr} {
         
@@ -227,8 +217,7 @@ class Background : public Grille<Carre*>{
         }
     }
     void addWaiting() {
-        sf::RenderTexture rentexture;
-        rentexture.create(160, 160);
+        sf::RenderTexture rentexture({160, 160});
         rentexture.clear(sf::Color::Transparent);
         int minx = 500;
         for(auto c:nextPiece->carres){
@@ -243,35 +232,26 @@ class Background : public Grille<Carre*>{
         
         rentexture.display();
         textureWaiting = rentexture.getTexture();
-        spriteWaiting.setTexture(textureWaiting);
+        spriteWaiting.emplace(textureWaiting);
         if (nextPiece->id == 0){
-            spriteWaiting.setScale(0.5, 0.5);     
-               
-            spriteWaiting.setPosition(450, 40);
-            
+            spriteWaiting->setScale({0.5f, 0.5f});
+            spriteWaiting->setPosition({450.f, 40.f});
+        }
 
-        }
-        
         else if(nextPiece->id == 6){
-            spriteWaiting.setScale(0.65, 0.65);
-            
-            
-                spriteWaiting.setPosition(465, 30);
-            
+            spriteWaiting->setScale({0.65f, 0.65f});
+            spriteWaiting->setPosition({465.f, 30.f});
         }
-        
+
         else {
-            spriteWaiting.setScale(0.65, 0.65);
-            
-                spriteWaiting.setPosition(450, 30);
-            
+            spriteWaiting->setScale({0.65f, 0.65f});
+            spriteWaiting->setPosition({450.f, 30.f});
         }
 
     }
     
     void addSaved() {
-        sf::RenderTexture rentexture;
-        rentexture.create(160, 160);
+        sf::RenderTexture rentexture({160, 160});
         rentexture.clear(sf::Color::Transparent);
         int minx = 500;
         int miny = 900;
@@ -289,20 +269,20 @@ class Background : public Grille<Carre*>{
         
         rentexture.display();
         textureSaved = rentexture.getTexture();
-        spriteSaved.setTexture(textureSaved);
+        spriteSaved.emplace(textureSaved);
         if (savedPiece->id == 0){
-            spriteSaved.setScale(0.5, 0.5);     
-            spriteSaved.setPosition(-130, 30);
+            spriteSaved->setScale({0.5f, 0.5f});
+            spriteSaved->setPosition({-130.f, 30.f});
         }
-        
+
         else if(savedPiece->id == 6){
-            spriteSaved.setScale(0.65, 0.65);
-            spriteSaved.setPosition(-120, 25);
+            spriteSaved->setScale({0.65f, 0.65f});
+            spriteSaved->setPosition({-120.f, 25.f});
         }
-        
+
         else {
-            spriteSaved.setScale(0.65, 0.65);
-            spriteSaved.setPosition(-130, 30);
+            spriteSaved->setScale({0.65f, 0.65f});
+            spriteSaved->setPosition({-130.f, 30.f});
         }
 
     }
@@ -630,7 +610,9 @@ int main() {
 
     Carre::initTextures();
     sf::Font police;
-    police.loadFromFile("fonts/ComicNeue-Bold.ttf");
+    if (!police.openFromFile("fonts/ComicNeue-Bold.ttf")) {
+        return -1;
+    }
 
     ShapeRegistrar<Ipiece> regI(0);
     ShapeRegistrar<Tpiece> regT(1);
@@ -668,22 +650,21 @@ int main() {
     int winWidth = backgroundTexture.getSize().x;
     int winHeight = backgroundTexture.getSize().y;
     
-    sf::RenderWindow window(sf::VideoMode(winWidth, winHeight), "Le super Tetris de Gustave");
+    sf::RenderWindow window(sf::VideoMode(backgroundTexture.getSize()), "Le super Tetris de Gustave");
 
 
 
     sf::View view;
-    view.setSize(winWidth, winHeight);
-    
-    view.setCenter(197, 404);
+    view.setSize(sf::Vector2f(winWidth, winHeight));
+
+    view.setCenter({197.f, 404.f});
     window.setView(view);
 
     window.clear(sf::Color::White);
-    
 
-    sf::Sprite bgSprite;
-    bgSprite.setTexture(backgroundTexture);
-    bgSprite.setPosition(-353, -96);
+
+    sf::Sprite bgSprite(backgroundTexture);
+    bgSprite.setPosition({-353.f, -96.f});
     window.draw(bgSprite);
 
     
@@ -701,13 +682,13 @@ int main() {
 
     bool testSol;
     int compteurSol = 0;
-    sf::Text scoreTexte(std::to_string(score), police);
-    scoreTexte.setPosition(460, 150);
+    sf::Text scoreTexte(police, std::to_string(score));
+    scoreTexte.setPosition({460.f, 150.f});
     scoreTexte.setFillColor(sf::Color::Black);
 
     scoreTexte.setCharacterSize(32);
-    sf::Text niveauTexte(std::to_string(niveau), police);
-    niveauTexte.setPosition(460, 215);
+    sf::Text niveauTexte(police, std::to_string(niveau));
+    niveauTexte.setPosition({460.f, 215.f});
     niveauTexte.setFillColor(sf::Color::Black);
     niveauTexte.setCharacterSize(32);
     Background& b = Background::bg();
@@ -715,7 +696,7 @@ int main() {
     b.currentPiece = fac.createShape(rand()%7);
     b.add(b.currentPiece->carres);
     b.nextPiece = fac.createShape(rand()%7);
-    b.spriteWaiting = sf::Sprite();
+    b.spriteWaiting.reset();
     b.textureWaiting = sf::Texture();
     b.addWaiting();
 
@@ -726,11 +707,10 @@ int main() {
     sf::Clock saveClock;
 
     while (window.isOpen()) {
-        sf::Event event;
-        while (window.pollEvent(event)) {
-            if (event.type == sf::Event::Closed)
+        while (const std::optional event = window.pollEvent()) {
+            if (event->is<sf::Event::Closed>())
                 window.close();
-            // if (event.type == sf::Event::KeyReleased && event.key.code == sf::Keyboard::Down) {
+            // if (event.type == sf::Event::KeyReleased && event.key.code == sf::Keyboard::Key::Down) {
             //     lap=lap*8;
             //     accelChute = false;
         // }
@@ -739,7 +719,7 @@ int main() {
         }
 
         if (saveClock.getElapsedTime().asMilliseconds() > saveDelay) {
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up)) {
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)) {
                 saveClock.restart();
                 if(b.savedPiece == nullptr){
                     b.savedPiece = b.currentPiece;
@@ -774,14 +754,14 @@ int main() {
         directionMouvement = {0, 0};
         if (moveClock.getElapsedTime().asMilliseconds() > moveDelay) {
             
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left)) {
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)) {
                 directionMouvement.x = -1;
-            } else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right)) {
+            } else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right)) {
                 directionMouvement.x = 1;
             }
         }
         if(chuteClock.getElapsedTime().asMilliseconds() > chuteDelay){
-             if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down)) {
+             if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)) {
                 
                 directionMouvement.y = 1;
             }
@@ -807,7 +787,7 @@ int main() {
         
 
         if (rotateClock.getElapsedTime().asMilliseconds() > rotateDelay) {
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Space)) {
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space)) {
                 rotateClock.restart();
                 if (b.movePiece(b.currentPiece->rotate_dl())){
                     b.currentPiece->sens= (b.currentPiece->sens + 1)%4;
@@ -831,11 +811,10 @@ int main() {
                 if(!(b.testPiece(b.nextPiece->carres))){
                     //fin du jeu
                     sf::RectangleShape rectfin(sf::Vector2f(400, 440));
-                    rectfin.setPosition(0, 5*casSize);
+                    rectfin.setPosition(sf::Vector2f(0, 5*casSize));
                     rectfin.setFillColor(sf::Color(0x666676CF));
                     window.draw(rectfin);
-                    sf::Text endMessage;
-                    endMessage.setFont(police);
+                    sf::Text endMessage(police);
                     endMessage.setString("Vous avez \n   perdu.\n  Score :\n      " + std::to_string(score));
                     endMessage.setFillColor(sf::Color(0xE5E5F3E1));
                     endMessage.setPosition(sf::Vector2f(35, 6*casSize)); //cassSize = 40
@@ -925,8 +904,8 @@ int main() {
         window.draw(scoreTexte);
         window.draw(niveauTexte);
         b.print(window);
-        window.draw(b.spriteWaiting);
-        window.draw(b.spriteSaved);
+        if (b.spriteWaiting) window.draw(*b.spriteWaiting);
+        if (b.spriteSaved) window.draw(*b.spriteSaved);
 
         window.display();
 
