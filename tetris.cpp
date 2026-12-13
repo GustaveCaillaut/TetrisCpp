@@ -869,7 +869,8 @@ int main() {
                     if (clearedLines > 9){
                         clearedLines-=10;
                         niveau+=1;
-                        lap = static_cast<int>(7.0/1800.0*(niveau-1) + 1/400.0);
+                        // vitesse de chute (cases/ms) : 1/400 au niveau 1, +7/1800 par niveau ; le délai est son inverse
+                        lap = 1.0 / (7.0/1800.0*(niveau-1) + 1.0/400.0);
                         chuteDelay = lap/8;
 
                     }
