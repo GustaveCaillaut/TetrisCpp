@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <functional>
 #include <string>
+#include <stdexcept>
 
 class Piece;
 class Tpiece;
@@ -31,7 +32,7 @@ public:
         if (registry.find(id) != registry.end()) {
             return registry.at(id)();
         }
-        throw std::runtime_error("Piece not found: " + id);
+        throw std::runtime_error("Piece not found: " + std::to_string(id));
     }
 
 private:

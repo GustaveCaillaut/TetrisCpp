@@ -1,5 +1,5 @@
-//ecrire dans le terminal export LIBGL_ALWAYS_SOFTWARE=1 
-// commande de compilation : g++ -o tetris tetris.cpp -lsfml-graphics -lsfml-window -lsfml-system
+// Build instructions: see README.md
+// Under WSL, if the window fails to open, run first: export LIBGL_ALWAYS_SOFTWARE=1
 #include <iostream>
 #include <vector>
 #include <set>
@@ -22,28 +22,28 @@
 
 static int gridWidth = 400;
 static int gridHeight = 800;
-static int casSize = 40;
+static int cellSize = 40;
 
 
 
 
 template <typename T>
-class Grille {
+class Grid {
 
     public:
     int lx;
     int ly;
-    std::vector<T> contenu;
+    std::vector<T> cells;
 
-    Grille(int lx, int ly, T nb) : lx{lx}, ly{ly}, contenu{std::vector<T> (lx*ly, nb)} {};
+    Grid(int lx, int ly, T fill) : lx{lx}, ly{ly}, cells{std::vector<T> (lx*ly, fill)} {};
 
     T& operator()(int i, int j) {
-        return this->contenu[j*lx+i];
+        return this->cells[j*lx+i];
 
     }
 
     T& operator()(sf::Vector2i coord) {
-        return this->contenu[(coord.y)*lx+(coord.x)];
+        return this->cells[(coord.y)*lx+(coord.x)];
 
     }
     
@@ -75,29 +75,29 @@ class BigSprite : public std::vector<sf::Sprite*>{
 class Background;
 
 
-class Carre : public sf::Vector2i{
+class Square : public sf::Vector2i{
     public:
     static std::vector<sf::Texture> textures;
     int id;
     sf::Sprite sprite;
 
-    Carre(int id) : id{id}, sprite(textures[id])
+    Square(int id) : id{id}, sprite(textures[id])
     {
     }
 
     static void initTextures(){
-        for (const char* nom : {"I", "T", "L", "J", "S", "Z", "O"}) {
-            sf::Texture carre;
-            const std::string chemin = std::string("textures/carres/") + nom + ".png";
-            if (!carre.loadFromFile(chemin)) {
-                std::cerr << "Impossible de charger " << chemin << std::endl;
+        for (const char* name : {"I", "T", "L", "J", "S", "Z", "O"}) {
+            sf::Texture square;
+            const std::string path = std::string("textures/squares/") + name + ".png";
+            if (!square.loadFromFile(path)) {
+                std::cerr << "Could not load " << path << std::endl;
             }
-            textures.push_back(std::move(carre));
+            textures.push_back(std::move(square));
         }
     }
     void operator=(sf::Vector2f pos){
-        x = pos.x/casSize;
-        y = pos.y/casSize;
+        x = pos.x/cellSize;
+        y = pos.y/cellSize;
         sprite.setPosition(pos);
     }
 
@@ -106,18 +106,11 @@ class Carre : public sf::Vector2i{
     void operator=(sf::Vector2i pos){
         x = pos.x;
         y = pos.y;
-        sprite.setPosition(static_cast<sf::Vector2f>(pos*casSize));
+        sprite.setPosition(static_cast<sf::Vector2f>(pos*cellSize));
     }
 
-    // Carre operator+(sf::Vector2i c){
-    //     Carre c_temp;
-    //     c_temp.x = this->x + c.x;
-    //     c_temp.y = this->y + c.y;
-    //     return c_temp;        
-    // }
-
-    bool isin(std::vector<Carre*>& li){
-        return li.end() != std::find_if(li.begin(), li.end(), [this](Carre* c){return ((c->x == x)&(c->y == y));});
+    bool isIn(std::vector<Square*>& list){
+        return list.end() != std::find_if(list.begin(), list.end(), [this](Square* c){return ((c->x == x)&(c->y == y));});
     }
 
     
@@ -128,47 +121,31 @@ class Piece {
 
     public:
 
-    // static std::vector<Piece> listePiece;
-    int sens;
-    bool surBg;
+    int orientation;
+    bool onBackground;
     int id;
-    // Carre carre;
-    std::vector<Carre*> carres;
+    std::vector<Square*> squares;
     BigSprite sprite;
     
     virtual std::vector<sf::Vector2i> rotate_dl()=0;
 
-    Piece(int id) : id{id}, surBg{false} // , sf::Vector2f centre = {gridHeight, (gridWidth/2)}
+    Piece(int id) : onBackground{false}, id{id}
     {
-        sens = 0;
+        orientation = 0;
         for(int i=0;i<4;i++){
 
-            Carre* carrePtr = new Carre(id);
-            carres.push_back(carrePtr);
+            Square* squarePtr = new Square(id);
+            squares.push_back(squarePtr);
 
-            sprite.push_back(&(carrePtr->sprite));
+            sprite.push_back(&(squarePtr->sprite));
             
         }
     }
-
-
-
-    // std::vector<sf::Vector2f>::iterator begin(){
-    //     return cases.begin();
-    // }
-
-    // std::vector<sf::Vector2f>::iterator end(){
-    //         return cases.end();
-    // }    
-
-    
-
-    
 };
 
-// En fait je garde une grille mais je pourrais juste vaoir un vecteur où je stocke les carrés effectivement présents
-// étant donné que chacun stocke sa position.
-class Background : public Grille<Carre*>{
+// I keep a full grid here, but a plain vector of the squares actually on the board
+// would be enough, since each square already stores its own position.
+class Background : public Grid<Square*>{
 
     public:
     Piece* currentPiece;
@@ -182,7 +159,7 @@ class Background : public Grille<Carre*>{
     sf::Texture textureSaved;
     std::optional<sf::Sprite> spriteSaved;
 
-    Background() : Grille<Carre*>(gridWidth/casSize, gridHeight/casSize, nullptr), currentPiece{nullptr}, nextPiece{nullptr}, savedPiece{nullptr} {
+    Background() : Grid<Square*>(gridWidth/cellSize, gridHeight/cellSize, nullptr), currentPiece{nullptr}, nextPiece{nullptr}, savedPiece{nullptr} {
         
     }
 
@@ -190,48 +167,33 @@ class Background : public Grille<Carre*>{
         static Background instance;
         return instance;
     }
-    // faux et inutile ?
-    // bool testPiece(std::vector<Carre>& carres) {
-    //     for(auto& pos:carres) {
-    //         if ((this->operator()(static_cast<int>(pos.x), static_cast<int>(pos.y)) != nullptr)
-    //             &(std::find((*currentPiece).carres.begin(), (*currentPiece).carres.end(), &pos) == (*currentPiece).carres.end()))
-    //         {
-    //             return false;
-    //         }
-    //         if (pos.y < 0 | pos.x < 0 | pos.x > (lx-1) | pos.y > ly){
-    //             return false;
-    //         }
-    //     }
-    //     return true;
-    // }
-
     void rm(){
-        for(auto c:currentPiece->carres){
+        for(auto c:currentPiece->squares){
             this-> operator()(*c) = nullptr;
             this->currentPiece = nullptr;
         }
     }
-    void add(std::vector<Carre*> carres){
-        for(auto c:carres){
+    void add(std::vector<Square*> squares){
+        for(auto c:squares){
             this-> operator()(*c) = c;
         }
     }
     void addWaiting() {
-        sf::RenderTexture rentexture({160, 160});
-        rentexture.clear(sf::Color::Transparent);
+        sf::RenderTexture renderTex({160, 160});
+        renderTex.clear(sf::Color::Transparent);
         int minx = 500;
-        for(auto c:nextPiece->carres){
+        for(auto c:nextPiece->squares){
             if (minx>c->x) {minx = c->x;}
         }
 
-        nextPiece->sprite.move(sf::Vector2f(-minx*casSize, 0));
+        nextPiece->sprite.move(sf::Vector2f(-minx*cellSize, 0));
         minxWaiting = minx;
-        for(auto c:nextPiece->carres){
-            rentexture.draw(c->sprite);
+        for(auto c:nextPiece->squares){
+            renderTex.draw(c->sprite);
         }
         
-        rentexture.display();
-        textureWaiting = rentexture.getTexture();
+        renderTex.display();
+        textureWaiting = renderTex.getTexture();
         spriteWaiting.emplace(textureWaiting);
         if (nextPiece->id == 0){
             spriteWaiting->setScale({0.5f, 0.5f});
@@ -251,24 +213,24 @@ class Background : public Grille<Carre*>{
     }
     
     void addSaved() {
-        sf::RenderTexture rentexture({160, 160});
-        rentexture.clear(sf::Color::Transparent);
+        sf::RenderTexture renderTex({160, 160});
+        renderTex.clear(sf::Color::Transparent);
         int minx = 500;
         int miny = 900;
-        for(auto c:savedPiece->carres){
+        for(auto c:savedPiece->squares){
             if (minx>c->x) {minx = c->x;}
             if (miny>c->y) {miny = c->y;}
         }
 
-        savedPiece->sprite.move(sf::Vector2f(-minx*casSize, -miny*casSize));
+        savedPiece->sprite.move(sf::Vector2f(-minx*cellSize, -miny*cellSize));
         minxSaved = minx;
         minySaved = miny;
-        for(auto c:savedPiece->carres){
-            rentexture.draw(c->sprite);
+        for(auto c:savedPiece->squares){
+            renderTex.draw(c->sprite);
         }
         
-        rentexture.display();
-        textureSaved = rentexture.getTexture();
+        renderTex.display();
+        textureSaved = renderTex.getTexture();
         spriteSaved.emplace(textureSaved);
         if (savedPiece->id == 0){
             spriteSaved->setScale({0.5f, 0.5f});
@@ -287,18 +249,18 @@ class Background : public Grille<Carre*>{
 
     }
 
-    bool testPiece(std::vector<Carre*>& carres) {
-        Carre* nouvellePos;
-        for(auto pos_ptr:carres) {
+    bool testPiece(std::vector<Square*>& squares) {
+        Square* newPos;
+        for(auto pos_ptr:squares) {
             auto& pos = *pos_ptr;
 
             if (pos.y < 0 | pos.x < 0 | pos.x > (lx-1) | pos.y > (ly-1)){
                 return false;
             }
-            nouvellePos = this->operator()(static_cast<int>(pos.x), static_cast<int>(pos.y));
-            if ((nouvellePos != nullptr))
+            newPos = this->operator()(static_cast<int>(pos.x), static_cast<int>(pos.y));
+            if ((newPos != nullptr))
             {
-                if(std::find(carres.begin(), carres.end(), nouvellePos) ==carres.end()){
+                if(std::find(squares.begin(), squares.end(), newPos) ==squares.end()){
 
                 
                 return false;
@@ -311,26 +273,26 @@ class Background : public Grille<Carre*>{
     
 
     bool movePiece(const sf::Vector2i dl){
-        // copie de Sprites. Pas ouf, à revoir si lag
+        // Copies sprites around: not great, revisit if it lags
         if(currentPiece == nullptr){
             return false;
         }
         else{
         
 
-        for(auto c:currentPiece->carres){
+        for(auto c:currentPiece->squares){
             *c = *c + dl;
         }
-        bool possible = testPiece(currentPiece->carres);
-        for(auto c:currentPiece->carres){
+        bool possible = testPiece(currentPiece->squares);
+        for(auto c:currentPiece->squares){
             *c = *c - dl;
         }
         if (possible){
-            for (auto c_ptr:currentPiece->carres){
+            for (auto c_ptr:currentPiece->squares){
                 this->operator()(*c_ptr) = nullptr;
             }
-            for (auto c_ptr:currentPiece->carres){
-                Carre& c = *c_ptr;
+            for (auto c_ptr:currentPiece->squares){
+                Square& c = *c_ptr;
                 
                 c = c+dl;
                 this->operator()(c) = &c;
@@ -347,23 +309,23 @@ class Background : public Grille<Carre*>{
         }
         else{
         
-        Carre* c;
+        Square* c;
         for(int i = 0; i<4; i++){
-            c = currentPiece->carres[i];
+            c = currentPiece->squares[i];
             *c = *c + dl[i];
         }
-        bool possible = testPiece(currentPiece->carres);
+        bool possible = testPiece(currentPiece->squares);
 
         for(int i = 0; i<4; i++){
-            c = currentPiece->carres[i];
+            c = currentPiece->squares[i];
             *c = *c - dl[i];
         }
         if (possible){
-            for (auto c_ptr:currentPiece->carres){
+            for (auto c_ptr:currentPiece->squares){
                 this->operator()(*c_ptr) = nullptr;
             }
             for(int i = 0; i<4; i++){
-                c = currentPiece->carres[i];
+                c = currentPiece->squares[i];
                 
                 *c = *c + dl[i];
                 this->operator()(*c) = c;
@@ -379,17 +341,9 @@ class Background : public Grille<Carre*>{
             for(int j = 0; j<ly; j++){
                 if(this->operator()(i, j) != nullptr){
                 window.draw(this->operator()(i, j)->sprite);
-                // auto a = this->operator()(i, j)->sprite.getPosition();
-                // auto b = this->operator()(i, j)->sprite.getPosition();
-                // sf::RectangleShape test(sf::Vector2f({10, 10}));
-                // test.setPosition(155, 595);
-                // window.draw(test);
-                // int k = 1;
-                // window.display();
                 }
             }
         }
-        // window.display();
     }
 
     
@@ -398,25 +352,24 @@ class Background : public Grille<Carre*>{
 class Tpiece : public Piece {
     public:
     Tpiece() : Piece(1) {
-        sf::Vector2i centre(gridWidth/2/casSize, 0 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({0, 1});
-        *(this->carres[2]) = centre+sf::Vector2i({1, 0});
-        *(this->carres[3]) = centre+sf::Vector2i({-1, 0});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 0 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({0, 1});
+        *(this->squares[2]) = centre+sf::Vector2i({1, 0});
+        *(this->squares[3]) = centre+sf::Vector2i({-1, 0});
     }
 
     virtual std::vector<sf::Vector2i> rotate_dl() override {
-        if (sens==0){
+        if (orientation==0){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, -1}, {-1, 1}, {1, -1}};
         }
-        if (sens==1){
+        if (orientation==1){
             return std::vector<sf::Vector2i> {{0, 0}, {1, -1}, {-1, -1}, {1, 1}};
         }
-        if (sens==2){
+        if (orientation==2){
             return std::vector<sf::Vector2i> {{0, 0}, {1, 1}, {1, -1}, {-1, 1}};
         }
-        if (sens==3){
+        if (orientation==3){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, 1}, {1, 1}, {-1, -1}};
         }
         else{
@@ -428,25 +381,24 @@ class Tpiece : public Piece {
 class Lpiece : public Piece {
     public:
     Lpiece() : Piece(2) {
-        sf::Vector2i centre(gridWidth/2/casSize, 0 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({-1, 1});
-        *(this->carres[2]) = centre+sf::Vector2i({1, 0});
-        *(this->carres[3]) = centre+sf::Vector2i({-1, 0});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 0 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({-1, 1});
+        *(this->squares[2]) = centre+sf::Vector2i({1, 0});
+        *(this->squares[3]) = centre+sf::Vector2i({-1, 0});
 
     }
     virtual std::vector<sf::Vector2i> rotate_dl() override {
-        if (sens==0){
+        if (orientation==0){
             return std::vector<sf::Vector2i> {{0, 0}, {0, -2}, {-1, 1}, {1, -1}};
         }
-        if (sens==1){
+        if (orientation==1){
             return std::vector<sf::Vector2i> {{0, 0}, {2, 0}, {-1, -1}, {1, 1}};
         }
-        if (sens==2){
+        if (orientation==2){
             return std::vector<sf::Vector2i> {{0, 0}, {0, 2}, {1, -1}, {-1, 1}};
         }
-        if (sens==3){
+        if (orientation==3){
             return std::vector<sf::Vector2i> {{0, 0}, {-2, 0}, {1, 1}, {-1, -1}};
         }
         else{
@@ -458,25 +410,24 @@ class Lpiece : public Piece {
 class Ipiece : public Piece {
     public:
     Ipiece() : Piece(0) {
-        sf::Vector2i centre(gridWidth/2/casSize, 0 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({1, 0});
-        *(this->carres[2]) = centre+sf::Vector2i({-1, 0});
-        *(this->carres[3]) = centre+sf::Vector2i({-2, 0});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 0 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({1, 0});
+        *(this->squares[2]) = centre+sf::Vector2i({-1, 0});
+        *(this->squares[3]) = centre+sf::Vector2i({-2, 0});
     }
 
     virtual std::vector<sf::Vector2i> rotate_dl() override {
-        if (sens==0){
+        if (orientation==0){
             return std::vector<sf::Vector2i> {{0, 1}, {-1, 2}, {1, 0}, {2, -1}};
         }
-        if (sens==1){
+        if (orientation==1){
             return std::vector<sf::Vector2i> {{-1, 0}, {-2, -1}, {0, 1}, {1, 2}};
         }
-        if (sens==2){
+        if (orientation==2){
             return std::vector<sf::Vector2i> {{0, -1}, {1, -2}, {-1, 0}, {-2, 1}};
         }
-        if (sens==3){
+        if (orientation==3){
             return std::vector<sf::Vector2i> {{1, 0}, {2, 1}, {0, -1}, {-1, -2}};
         }
         else{
@@ -489,25 +440,24 @@ class Ipiece : public Piece {
 class Jpiece : public Piece {
     public:
     Jpiece() : Piece(3) {
-        sf::Vector2i centre(gridWidth/2/casSize, 0 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({-1, 0});
-        *(this->carres[2]) = centre+sf::Vector2i({1, 0});
-        *(this->carres[3]) = centre+sf::Vector2i({1, 1});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 0 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({-1, 0});
+        *(this->squares[2]) = centre+sf::Vector2i({1, 0});
+        *(this->squares[3]) = centre+sf::Vector2i({1, 1});
     }
 
     virtual std::vector<sf::Vector2i> rotate_dl() override {
-        if (sens==0){
+        if (orientation==0){
             return std::vector<sf::Vector2i> {{0, 0}, {1, -1}, {-1, 1}, {-2, 0}};
         }
-        if (sens==1){
+        if (orientation==1){
             return std::vector<sf::Vector2i> {{0, 0}, {1, 1}, {-1, -1}, {0, -2}};
         }
-        if (sens==2){
+        if (orientation==2){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, 1}, {1, -1}, {2, 0}};
         }
-        if (sens==3){
+        if (orientation==3){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, -1}, {1, 1}, {0, 2}};
         }
         else{
@@ -520,25 +470,24 @@ class Jpiece : public Piece {
 class Spiece : public Piece {
     public:
     Spiece() : Piece(4) {
-        sf::Vector2i centre(gridWidth/2/casSize, 1 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({-1, 0});
-        *(this->carres[2]) = centre+sf::Vector2i({0, -1});
-        *(this->carres[3]) = centre+sf::Vector2i({1, -1});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 1 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({-1, 0});
+        *(this->squares[2]) = centre+sf::Vector2i({0, -1});
+        *(this->squares[3]) = centre+sf::Vector2i({1, -1});
     }
 
     virtual std::vector<sf::Vector2i> rotate_dl() override {
-        if (sens==0){
+        if (orientation==0){
             return std::vector<sf::Vector2i> {{0, 0}, {1, -1}, {1, 1}, {0, 2}};
         }
-        if (sens==1){
+        if (orientation==1){
             return std::vector<sf::Vector2i> {{0, 0}, {1, 1}, {-1, 1}, {-2, 0}};
         }
-        if (sens==2){
+        if (orientation==2){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, 1}, {-1, -1}, {0, -2}};
         }
-        if (sens==3){
+        if (orientation==3){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, -1}, {1, -1}, {2, 0}};
         }
         else{
@@ -551,25 +500,24 @@ class Spiece : public Piece {
 class Zpiece : public Piece {
     public:
     Zpiece() : Piece(5) {
-        sf::Vector2i centre(gridWidth/2/casSize, 1 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({1, 0});
-        *(this->carres[2]) = centre+sf::Vector2i({0, -1});
-        *(this->carres[3]) = centre+sf::Vector2i({-1, -1});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 1 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({1, 0});
+        *(this->squares[2]) = centre+sf::Vector2i({0, -1});
+        *(this->squares[3]) = centre+sf::Vector2i({-1, -1});
     }
 
     virtual std::vector<sf::Vector2i> rotate_dl() override {
-        if (sens==0){
+        if (orientation==0){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, 1}, {1, 1}, {2, 0}};
         }
-        if (sens==1){
+        if (orientation==1){
             return std::vector<sf::Vector2i> {{0, 0}, {-1, -1}, {-1, 1}, {0, 2}};
         }
-        if (sens==2){
+        if (orientation==2){
             return std::vector<sf::Vector2i> {{0, 0}, {1, -1}, {-1, -1}, {-2, 0}};
         }
-        if (sens==3){
+        if (orientation==3){
             return std::vector<sf::Vector2i> {{0, 0}, {1, 1}, {1, -1}, {0, -2}};
         }
         else{
@@ -582,12 +530,11 @@ class Zpiece : public Piece {
 class Opiece : public Piece {
     public:
     Opiece() : Piece(6) {
-        sf::Vector2i centre(gridWidth/2/casSize, 0 );
-        *(this->carres[0]) = centre;
-        *(this->carres[1]) = centre+sf::Vector2i({0, 1});
-        *(this->carres[2]) = centre+sf::Vector2i({-1, 0});
-        *(this->carres[3]) = centre+sf::Vector2i({-1, 1});
-        // Background::bg().add(carres);
+        sf::Vector2i centre(gridWidth/2/cellSize, 0 );
+        *(this->squares[0]) = centre;
+        *(this->squares[1]) = centre+sf::Vector2i({0, 1});
+        *(this->squares[2]) = centre+sf::Vector2i({-1, 0});
+        *(this->squares[3]) = centre+sf::Vector2i({-1, 1});
     }
 
     virtual std::vector<sf::Vector2i> rotate_dl() override {
@@ -597,7 +544,7 @@ class Opiece : public Piece {
 };
 
 
-std::vector<sf::Texture> Carre::textures;
+std::vector<sf::Texture> Square::textures;
 
 
 
@@ -608,9 +555,9 @@ int main() {
 
 
 
-    Carre::initTextures();
-    sf::Font police;
-    if (!police.openFromFile("fonts/ComicNeue-Bold.ttf")) {
+    Square::initTextures();
+    sf::Font font;
+    if (!font.openFromFile("fonts/ComicNeue-Bold.ttf")) {
         return -1;
     }
 
@@ -622,27 +569,24 @@ int main() {
     ShapeRegistrar<Zpiece> regZ(5);
     ShapeRegistrar<Opiece> regO(6);
     
-    ShapeFactory& fac = ShapeFactory::instance();
+    ShapeFactory& factory = ShapeFactory::instance();
 
     srand(time(NULL));
     float lap = 400;
     int moveDelay = 150;
     int rotateDelay = 180;
-    int chuteDelay = lap/8;
+    int fallDelay = lap/8;
     int saveDelay = 200;
 
-    const int px = 40;
     int score = 0;
-    int niveau = 1;
+    int level = 1;
     int clearedLines = 0;
-    const double alpha_niveau = 7.0/200.0/sqrt(10);
-    sf::Vector2i directionMouvement(0, 0);
+    sf::Vector2i moveDirection(0, 0);
     std::random_device randomSeed;
     std::mt19937 rng(randomSeed());
     std::uniform_int_distribution<int> randPiece(0,6);
     
     sf::Texture backgroundTexture;
-    sf::Texture carreTexture;
     if (!backgroundTexture.loadFromFile("textures/background.png")) {
         return -1;
     }
@@ -650,7 +594,7 @@ int main() {
     int winWidth = backgroundTexture.getSize().x;
     int winHeight = backgroundTexture.getSize().y;
     
-    sf::RenderWindow window(sf::VideoMode(backgroundTexture.getSize()), "Le super Tetris de Gustave");
+    sf::RenderWindow window(sf::VideoMode(backgroundTexture.getSize()), "Gustave's Super Tetris");
 
 
 
@@ -667,42 +611,29 @@ int main() {
     bgSprite.setPosition({-353.f, -96.f});
     window.draw(bgSprite);
 
-    
-    // sf::Sprite carreSprite;
+    bool onGround;
+    int groundCounter = 0;
+    sf::Text scoreText(font, std::to_string(score));
+    scoreText.setPosition({460.f, 150.f});
+    scoreText.setFillColor(sf::Color::Black);
 
-    // carreSprite.setTexture(carreTexture);
-    // carreSprite.setPosition(0, 0);
-    // window.draw(carreSprite);
-    
-    // Carre ca(1);
-    // ca = sf::Vector2i({5, 5});
-    // Lpiece* testT = new Lpiece;
-    
-    
-
-    bool testSol;
-    int compteurSol = 0;
-    sf::Text scoreTexte(police, std::to_string(score));
-    scoreTexte.setPosition({460.f, 150.f});
-    scoreTexte.setFillColor(sf::Color::Black);
-
-    scoreTexte.setCharacterSize(32);
-    sf::Text niveauTexte(police, std::to_string(niveau));
-    niveauTexte.setPosition({460.f, 215.f});
-    niveauTexte.setFillColor(sf::Color::Black);
-    niveauTexte.setCharacterSize(32);
+    scoreText.setCharacterSize(32);
+    sf::Text levelText(font, std::to_string(level));
+    levelText.setPosition({460.f, 215.f});
+    levelText.setFillColor(sf::Color::Black);
+    levelText.setCharacterSize(32);
     Background& b = Background::bg();
-    std::vector<Carre*> ligneVide(b.lx, nullptr);
-    b.currentPiece = fac.createShape(rand()%7);
-    b.add(b.currentPiece->carres);
-    b.nextPiece = fac.createShape(rand()%7);
+    std::vector<Square*> emptyRow(b.lx, nullptr);
+    b.currentPiece = factory.createShape(rand()%7);
+    b.add(b.currentPiece->squares);
+    b.nextPiece = factory.createShape(rand()%7);
     b.spriteWaiting.reset();
     b.textureWaiting = sf::Texture();
     b.addWaiting();
 
     sf::Clock clock;
     sf::Clock moveClock;
-    sf::Clock chuteClock;
+    sf::Clock fallClock;
     sf::Clock rotateClock;
     sf::Clock saveClock;
 
@@ -710,12 +641,6 @@ int main() {
         while (const std::optional event = window.pollEvent()) {
             if (event->is<sf::Event::Closed>())
                 window.close();
-            // if (event.type == sf::Event::KeyReleased && event.key.code == sf::Keyboard::Key::Down) {
-            //     lap=lap*8;
-            //     accelChute = false;
-        // }
-        
-        
         }
 
         if (saveClock.getElapsedTime().asMilliseconds() > saveDelay) {
@@ -725,15 +650,15 @@ int main() {
                     b.savedPiece = b.currentPiece;
                     b.addSaved();
                     b.rm();
-                    b.nextPiece->sprite.move(sf::Vector2f(b.minxWaiting*casSize, 0));
+                    b.nextPiece->sprite.move(sf::Vector2f(b.minxWaiting*cellSize, 0));
                     b.currentPiece = b.nextPiece;
-                    b.add(b.currentPiece->carres);
-                    b.nextPiece = fac.createShape(rand()%7); 
+                    b.add(b.currentPiece->squares);
+                    b.nextPiece = factory.createShape(rand()%7); 
                     b.addWaiting();
                 }
                 else{
-                    int idnew = b.savedPiece->id;
-                    for(auto c:b.savedPiece->carres){
+                    int newId = b.savedPiece->id;
+                    for(auto c:b.savedPiece->squares){
                         delete c;
                     }
                     delete b.savedPiece;
@@ -742,8 +667,8 @@ int main() {
 
                     b.rm();
                     
-                    b.currentPiece = fac.createShape(idnew);
-                    b.add(b.currentPiece->carres);
+                    b.currentPiece = factory.createShape(newId);
+                    b.add(b.currentPiece->squares);
                     
                 }
                 window.draw(bgSprite);
@@ -751,35 +676,35 @@ int main() {
             }
         }
 
-        directionMouvement = {0, 0};
+        moveDirection = {0, 0};
         if (moveClock.getElapsedTime().asMilliseconds() > moveDelay) {
             
             if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)) {
-                directionMouvement.x = -1;
+                moveDirection.x = -1;
             } else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right)) {
-                directionMouvement.x = 1;
+                moveDirection.x = 1;
             }
         }
-        if(chuteClock.getElapsedTime().asMilliseconds() > chuteDelay){
+        if(fallClock.getElapsedTime().asMilliseconds() > fallDelay){
              if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)) {
                 
-                directionMouvement.y = 1;
+                moveDirection.y = 1;
             }
             }
 
-            if (directionMouvement.x != 0 || directionMouvement.y != 0) {
-                if(directionMouvement.x ==0){
-                    chuteClock.restart(); // Réinitialise le chrono après un déplacement
+            if (moveDirection.x != 0 || moveDirection.y != 0) {
+                if(moveDirection.x ==0){
+                    fallClock.restart(); // Restart the timer after a move
                 }
-                else if(directionMouvement.y ==0){
-                    moveClock.restart(); // Réinitialise le chrono après un déplacement
+                else if(moveDirection.y ==0){
+                    moveClock.restart(); // Restart the timer after a move
                 }
                 else {
-                    moveClock.restart(); // Réinitialise le chrono après un déplacement
-                    chuteClock.restart(); // Réinitialise le chrono après un déplacement
+                    moveClock.restart(); // Restart the timer after a move
+                    fallClock.restart(); // Restart the timer after a move
 
                 }
-                b.movePiece(directionMouvement);
+                b.movePiece(moveDirection);
                 
                 window.draw(bgSprite);
 
@@ -790,7 +715,7 @@ int main() {
             if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space)) {
                 rotateClock.restart();
                 if (b.movePiece(b.currentPiece->rotate_dl())){
-                    b.currentPiece->sens= (b.currentPiece->sens + 1)%4;
+                    b.currentPiece->orientation= (b.currentPiece->orientation + 1)%4;
                 }
                 window.draw(bgSprite);
             }
@@ -803,21 +728,21 @@ int main() {
             
             
 
-            testSol  = !(b.movePiece({0, 1})); 
-            if(testSol){
+            onGround  = !(b.movePiece({0, 1})); 
+            if(onGround){
             
-            if (compteurSol == 2){
-                //la pièce est tombé
-                if(!(b.testPiece(b.nextPiece->carres))){
-                    //fin du jeu
-                    sf::RectangleShape rectfin(sf::Vector2f(400, 440));
-                    rectfin.setPosition(sf::Vector2f(0, 5*casSize));
-                    rectfin.setFillColor(sf::Color(0x666676CF));
-                    window.draw(rectfin);
-                    sf::Text endMessage(police);
-                    endMessage.setString("Vous avez \n   perdu.\n  Score :\n      " + std::to_string(score));
+            if (groundCounter == 2){
+                // The piece has landed
+                if(!(b.testPiece(b.nextPiece->squares))){
+                    // Game over
+                    sf::RectangleShape endOverlay(sf::Vector2f(400, 440));
+                    endOverlay.setPosition(sf::Vector2f(0, 5*cellSize));
+                    endOverlay.setFillColor(sf::Color(0x666676CF));
+                    window.draw(endOverlay);
+                    sf::Text endMessage(font);
+                    endMessage.setString("  Game\n  over!\n Score:\n      " + std::to_string(score));
                     endMessage.setFillColor(sf::Color(0xE5E5F3E1));
-                    endMessage.setPosition(sf::Vector2f(35, 6*casSize)); //cassSize = 40
+                    endMessage.setPosition(sf::Vector2f(35, 6*cellSize));
                     endMessage.setCharacterSize(70);
 
                     window.draw(endMessage);
@@ -827,59 +752,59 @@ int main() {
                     break;
                 }
                 score += 5;
-                compteurSol = 0;
+                groundCounter = 0;
                 std::set<int> ySet;
-                for(auto c:b.currentPiece->carres){
+                for(auto c:b.currentPiece->squares){
                     ySet.insert(c->y);
                 }
                 
-                b.nextPiece->sprite.move(sf::Vector2f(b.minxWaiting*casSize, 0));
+                b.nextPiece->sprite.move(sf::Vector2f(b.minxWaiting*cellSize, 0));
                 
                 
                 delete b.currentPiece;
                 b.currentPiece = b.nextPiece;
-                b.add(b.currentPiece->carres);
-                b.nextPiece = fac.createShape(rand()%7); 
+                b.add(b.currentPiece->squares);
+                b.nextPiece = factory.createShape(rand()%7); 
                 b.addWaiting();
-                int ligneSuppr = 0;
-                int maxLigneSuppr = 0;
-                bool test_lignePleine;
+                int rowsCleared = 0;
+                int lowestClearedRow = 0;
+                bool rowIsFull;
                 for(auto j:ySet){
-                    test_lignePleine = true;
+                    rowIsFull = true;
                     for(int i = 0; i<b.lx; i++){
-                        test_lignePleine = test_lignePleine && (b(i, j) != nullptr);
-                        if (!test_lignePleine){break;}
+                        rowIsFull = rowIsFull && (b(i, j) != nullptr);
+                        if (!rowIsFull){break;}
                     }
-                    if (test_lignePleine){
-                        ligneSuppr++;
+                    if (rowIsFull){
+                        rowsCleared++;
                         for(int i = 0; i<b.lx; i++){
                             delete b(i, j);
                         }
-                        b.contenu.erase(b.contenu.begin() + j*b.lx, b.contenu.begin() + (j+1)*b.lx);
-                        b.contenu.insert(b.contenu.begin(), ligneVide.begin(), ligneVide.end());
-                        if (j>maxLigneSuppr){
-                            maxLigneSuppr = j;
+                        b.cells.erase(b.cells.begin() + j*b.lx, b.cells.begin() + (j+1)*b.lx);
+                        b.cells.insert(b.cells.begin(), emptyRow.begin(), emptyRow.end());
+                        if (j>lowestClearedRow){
+                            lowestClearedRow = j;
                         }
                     }
                 }
 
-                if (ligneSuppr>0){
-                    score += niveau*ligneSuppr*(100+200*(ligneSuppr > 1)+200*(ligneSuppr > 2)+300*(ligneSuppr == 4));
-                    clearedLines+=ligneSuppr;
+                if (rowsCleared>0){
+                    score += level*rowsCleared*(100+200*(rowsCleared > 1)+200*(rowsCleared > 2)+300*(rowsCleared == 4));
+                    clearedLines+=rowsCleared;
                     if (clearedLines > 9){
                         clearedLines-=10;
-                        niveau+=1;
-                        // délai de chute : 400 ms au niveau 1, 15 % plus rapide à chaque niveau, jamais sous 50 ms
-                        lap = std::max(50.0, 400.0 * pow(0.85, niveau-1));
-                        chuteDelay = lap/8;
+                        level+=1;
+                        // Fall delay: 400 ms at level 1, 15% faster each level, never below 50 ms
+                        lap = std::max(50.0, 400.0 * pow(0.85, level-1));
+                        fallDelay = lap/8;
 
                     }
-                for(int j = 0; j<=maxLigneSuppr; j++){
+                for(int j = 0; j<=lowestClearedRow; j++){
                     
                     for(int i = 0; i<b.lx; i++){
-                        Carre* c = b(i, j);
+                        Square* c = b(i, j);
                         if (c!=nullptr) {
-                            *c = *c + sf::Vector2i({0, ligneSuppr});
+                            *c = *c + sf::Vector2i({0, rowsCleared});
                         }
                     }
                 }
@@ -889,21 +814,21 @@ int main() {
 
             }
             else {
-                compteurSol++;
+                groundCounter++;
             }
             }
-            else if (compteurSol > 0) {
-                compteurSol = 0;
+            else if (groundCounter > 0) {
+                groundCounter = 0;
             
             }
             window.draw(bgSprite);
             
         }
 
-        scoreTexte.setString(std::to_string(score));
-        niveauTexte.setString(std::to_string(niveau));
-        window.draw(scoreTexte);
-        window.draw(niveauTexte);
+        scoreText.setString(std::to_string(score));
+        levelText.setString(std::to_string(level));
+        window.draw(scoreText);
+        window.draw(levelText);
         b.print(window);
         if (b.spriteWaiting) window.draw(*b.spriteWaiting);
         if (b.spriteSaved) window.draw(*b.spriteSaved);
@@ -920,16 +845,16 @@ int main() {
     for(int i = 0; i<4; i++){
         if(b.currentPiece != nullptr){
 
-        delete b.currentPiece->carres[i];
+        delete b.currentPiece->squares[i];
         }
         if(b.nextPiece != nullptr){
 
-            delete b.nextPiece->carres[i];
+            delete b.nextPiece->squares[i];
 
         }
         if(b.savedPiece != nullptr){
 
-        delete b.savedPiece->carres[i];
+        delete b.savedPiece->squares[i];
 
         }
     }
