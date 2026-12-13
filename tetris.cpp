@@ -869,8 +869,8 @@ int main() {
                     if (clearedLines > 9){
                         clearedLines-=10;
                         niveau+=1;
-                        // vitesse de chute (cases/ms) : 1/400 au niveau 1, +7/1800 par niveau ; le délai est son inverse
-                        lap = 1.0 / (7.0/1800.0*(niveau-1) + 1.0/400.0);
+                        // délai de chute : 400 ms au niveau 1, 15 % plus rapide à chaque niveau, jamais sous 50 ms
+                        lap = std::max(50.0, 400.0 * pow(0.85, niveau-1));
                         chuteDelay = lap/8;
 
                     }
