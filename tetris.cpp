@@ -630,7 +630,7 @@ int main() {
 
     Carre::initTextures();
     sf::Font police;
-    police.loadFromFile("Comic Sans MS.ttf");
+    police.loadFromFile("fonts/ComicNeue-Bold.ttf");
 
     ShapeRegistrar<Ipiece> regI(0);
     ShapeRegistrar<Tpiece> regT(1);
