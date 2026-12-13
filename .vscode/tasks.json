@@ -3,12 +3,14 @@
     "tasks": [
         {
             "label": "Compiler Tetris",
+            "detail": "Version de développement (débogage) -> tetris-debug.exe",
             "type": "process",
             "command": "C:/msys64/ucrt64/bin/g++.exe",
             "args": [
                 "-g",
                 "-std=c++17",
-                "-o", "${workspaceFolder}/tetris.exe",
+                "-Wall",
+                "-o", "${workspaceFolder}/tetris-debug.exe",
                 "${workspaceFolder}/tetris.cpp",
                 "-lsfml-graphics",
                 "-lsfml-window",
@@ -20,6 +22,34 @@
             },
             "problemMatcher": ["$gcc"],
             "group": { "kind": "build", "isDefault": true }
+        },
+        {
+            "label": "Compiler Tetris (version à partager)",
+            "detail": "Exécutable autonome, sans DLL -> tetris.exe",
+            "type": "process",
+            "command": "C:/msys64/ucrt64/bin/g++.exe",
+            "args": [
+                "-O2", "-s",
+                "-std=c++17",
+                "-DSFML_STATIC",
+                "-mwindows",
+                "-static",
+                "-o", "${workspaceFolder}/tetris.exe",
+                "${workspaceFolder}/tetris.cpp",
+                "-lsfml-graphics-s", "-lsfml-window-s", "-lsfml-system-s",
+                "-lfreetype", "-lharfbuzz", "-lgraphite2", "-lpng16", "-lbz2",
+                "-lbrotlidec", "-lbrotlicommon", "-lz",
+                "-lglib-2.0", "-lintl", "-liconv", "-lpcre2-8",
+                "-lopengl32", "-lgdi32", "-lwinmm", "-luser32", "-ladvapi32",
+                "-lole32", "-luuid", "-ldwrite", "-lrpcrt4", "-lusp10",
+                "-lshlwapi", "-lws2_32"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PATH": "C:/msys64/ucrt64/bin;${env:PATH}" }
+            },
+            "problemMatcher": ["$gcc"],
+            "group": "build"
         }
     ]
 }

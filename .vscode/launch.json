@@ -5,7 +5,7 @@
             "name": "Lancer Tetris (gdb)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/tetris.exe",
+            "program": "${workspaceFolder}/tetris-debug.exe",
             "cwd": "${workspaceFolder}",
             "environment": [
                 { "name": "PATH", "value": "C:/msys64/ucrt64/bin;${env:PATH}" }
